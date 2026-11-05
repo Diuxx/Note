@@ -1,14 +1,21 @@
-import { createNote, groupNotes, serializeDocument, validateDocument, localDateKey, LANGUAGES } from './notes.js';
+import { createNote, groupNotes, serializeDocument, validateDocument, localDateKey, LANGUAGES, taskCommandContent } from './notes.js';
 import { highlightCode } from './highlight.js';
 import { FileStorage } from './file-storage.js';
+import { AI_CONTEXT, CORRECTION_SCHEMA, TRANSLATION_CONTEXT, TRANSLATION_SCHEMA, loadAISettings, saveAISettings,
+  correctionCommandContent, translationCommandContent, requestCorrection, requestTranslation, formatCorrection } from './ai-correction.js';
 
 const element = id => document.getElementById(id);
 const storage = new FileStorage();
 const state = {
   notes: [], dirty: false, busy: false, fileName: null,
   draftType: 'text', draftLanguage: 'bash', draftImportance: 'normal',
-  editingId: null
+  editingId: null, correcting: false
 };
+let aiSettings;
+try { aiSettings = loadAISettings(window.localStorage); }
+catch { aiSettings = loadAISettings({ getItem: () => null }); }
+let apiKey = '';
+let correctionController = null;
 const importanceNames = { normal: 'Normale', info: 'Information', important: 'Importante', critical: 'Critique' };
 const languageNames = { bash: 'Bash / Git', powershell: 'PowerShell', javascript: 'JavaScript', typescript: 'TypeScript', json: 'JSON', sql: 'SQL', python: 'Python', html: 'HTML', css: 'CSS', plain: 'Autre' };
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -47,6 +54,7 @@ function resetDraft() {
   state.draftType = 'text';
   state.draftLanguage = 'bash';
   state.draftImportance = 'normal';
+  element('draft-completed').checked = false;
   updateDraftAppearance();
   adjustHeight(element('new-note'));
 }
@@ -55,6 +63,9 @@ function updateDraftAppearance() {
   const draft = element('draft');
   draft.className = `draft priority-${state.draftImportance}`;
   draft.dataset.type = state.draftType;
+  element('draft-completed').hidden = state.draftType !== 'task';
+  element('new-note').placeholder = state.draftType === 'task' ? 'Décrire la tâche…' : 'Écrire une note…';
+  element('new-note').setAttribute('aria-label', state.draftType === 'task' ? 'Nouvelle tâche' : 'Nouvelle note');
   draft.title = state.draftType === 'code'
     ? `${languageNames[state.draftLanguage]} · ${importanceNames[state.draftImportance]} · Clic droit pour modifier`
     : `${importanceNames[state.draftImportance]} · Clic droit pour modifier`;
@@ -78,8 +89,27 @@ function createCard(note) {
   } else {
     content.textContent = note.content;
   }
-  card.append(content);
-  card.addEventListener('dblclick', () => startEditing(note.id));
+  if (note.type === 'task') {
+    card.classList.add('task-card');
+    card.classList.toggle('is-completed', note.completed);
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'task-checkbox';
+    checkbox.checked = note.completed;
+    checkbox.setAttribute('aria-label', `Tâche : ${note.content}`);
+    checkbox.addEventListener('change', () => {
+      note.completed = checkbox.checked;
+      note.updatedAt = new Date().toISOString();
+      card.classList.toggle('is-completed', note.completed);
+      setDirty();
+    });
+    const row = textNode('div', 'task-row');
+    row.append(checkbox, content);
+    card.append(row);
+  } else card.append(content);
+  card.addEventListener('dblclick', event => {
+    if (!event.target.closest('input')) startEditing(note.id);
+  });
   card.addEventListener('contextmenu', event => { event.preventDefault(); showNoteMenu(event, note.id); });
   return card;
 }
@@ -103,12 +133,20 @@ function render() {
 }
 
 function addNote() {
+  if (state.correcting) return;
   const field = element('new-note');
   if (!field.value.trim()) return;
+  if (state.draftType === 'text') {
+    const phrase = correctionCommandContent(field.value);
+    if (phrase !== null) { void transformDraft('correction', phrase); return; }
+    const translation = translationCommandContent(field.value);
+    if (translation !== null) { void transformDraft('translation', translation.phrase, translation.language); return; }
+  }
   try {
     const note = createNote({
       content: field.value, type: state.draftType,
-      language: state.draftLanguage, importance: state.draftImportance
+      language: state.draftLanguage, importance: state.draftImportance,
+      completed: element('draft-completed').checked
     });
     state.notes.push(note);
     setDirty();
@@ -119,6 +157,66 @@ function addNote() {
   } catch (error) {
     showToast(error.message, true);
   }
+}
+
+async function transformDraft(action, phrase, language) {
+  if (!phrase || (action === 'translation' && !language)) {
+    showToast(action === 'translation' ? 'Utilisez /traduit:anglais votre phrase ou /translate:en your sentence.' : 'Écrivez une phrase après /corrige ou /correct.', true);
+    return;
+  }
+  if (!aiSettings.model) { showSettings(); showToast('Configurez l’API et le modèle pour utiliser l’IA.', true); return; }
+  const field = element('new-note');
+  const importance = state.draftImportance;
+  state.correcting = true;
+  field.readOnly = true;
+  element('notes-list').inert = true;
+  element('draft').setAttribute('aria-busy', 'true');
+  element('correction-status').hidden = false;
+  element('ai-progress-label').textContent = action === 'translation' ? 'Traduction en cours…' : 'Correction en cours…';
+  correctionController = new AbortController();
+  const timer = setTimeout(() => correctionController?.abort(), 30000);
+  try {
+    const options = { signal: correctionController.signal };
+    const content = action === 'translation'
+      ? await requestTranslation(phrase, language, aiSettings, apiKey, options)
+      : formatCorrection(await requestCorrection(phrase, aiSettings, apiKey, options));
+    if (correctionController.signal.aborted) return;
+    state.notes.push(createNote({ content, importance }));
+    setDirty(); resetDraft(); render();
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    clearTimeout(timer);
+    correctionController = null;
+    state.correcting = false;
+    field.readOnly = false;
+    element('notes-list').inert = false;
+    element('draft').removeAttribute('aria-busy');
+    element('correction-status').hidden = true;
+    field.focus();
+    field.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function showSettings() {
+  if (state.correcting) { showToast('Annulez ou attendez la demande IA en cours.'); return; }
+  element('ai-url').value = aiSettings.url;
+  element('ai-key').value = apiKey;
+  element('ai-model').value = aiSettings.model;
+  element('ai-format').value = aiSettings.format;
+  element('settings-error').hidden = true;
+  element('ai-context-preview').textContent = `Correction (/corrige, /correct)\n${AI_CONTEXT}\n\nTraduction (/traduit:langue, /translate:language)\n${TRANSLATION_CONTEXT}`;
+  element('ai-schema-preview').textContent = `Contrat de correction\n${JSON.stringify(CORRECTION_SCHEMA, null, 2)}\n\nContrat de traduction\n${JSON.stringify(TRANSLATION_SCHEMA, null, 2)}`;
+  element('notes-page').hidden = true;
+  element('settings-page').hidden = false;
+  element('ai-url').focus();
+}
+
+function hideSettings() {
+  element('ai-key').value = '';
+  element('settings-page').hidden = true;
+  element('notes-page').hidden = false;
+  element('new-note').focus();
 }
 
 function startEditing(id) {
@@ -158,6 +256,7 @@ function updateNote(id, changes) {
   const note = state.notes.find(item => item.id === id);
   if (!note) return;
   Object.assign(note, changes, { updatedAt: new Date().toISOString() });
+  if (note.type !== 'task') delete note.completed;
   setDirty(); render();
 }
 
@@ -223,6 +322,7 @@ function showNoteMenu(event, id) {
     menuDivider(),
     menuLabel('Type'),
     menuItem('Texte', () => updateNote(id, { type: 'text', language: 'plain' }), { selected: note.type === 'text' }),
+    menuItem('Tâche', () => updateNote(id, { type: 'task', language: 'plain', completed: note.completed ?? false }), { selected: note.type === 'task' }),
     menuItem('Code / commande', () => updateNote(id, { type: 'code', language: note.language === 'plain' ? 'bash' : note.language }), { selected: note.type === 'code' }),
     ...(note.type === 'code' ? [menuDivider(), ...languageMenu(note.language, language => updateNote(id, { language }))] : []),
     menuDivider(),
@@ -237,6 +337,7 @@ function showDraftMenu(event) {
     menuDivider(),
     menuLabel('Type'),
     menuItem('Texte', () => { state.draftType = 'text'; updateDraftAppearance(); element('new-note').focus(); }, { selected: state.draftType === 'text' }),
+    menuItem('Tâche', () => { state.draftType = 'task'; updateDraftAppearance(); element('new-note').focus(); }, { selected: state.draftType === 'task' }),
     menuItem('Code / commande', () => { state.draftType = 'code'; updateDraftAppearance(); element('new-note').focus(); }, { selected: state.draftType === 'code' }),
     ...(state.draftType === 'code' ? [menuDivider(), ...languageMenu(state.draftLanguage, language => { state.draftLanguage = language; updateDraftAppearance(); element('new-note').focus(); })] : [])
   ]);
@@ -248,6 +349,8 @@ function showDocumentMenu(event) {
     menuItem('Ouvrir un fichier…', openNotes),
     menuItem('Enregistrer', () => saveNotes()),
     menuItem('Enregistrer sous…', () => saveNotes(true)),
+    menuDivider(),
+    menuItem('Paramètres', showSettings),
     menuDivider(),
     menuItem('Nouvelle note', () => element('new-note').focus())
   ]);
@@ -394,6 +497,7 @@ async function copyText(text) {
 }
 
 async function askDiscard() {
+  if (state.correcting) { showToast('Annulez ou attendez la demande IA en cours.'); return false; }
   if (!state.dirty) return true;
   const dialog = element('confirm-dialog');
   return new Promise(resolve => {
@@ -432,6 +536,26 @@ async function saveNotes(saveAs = false) {
 }
 
 function wireEvents() {
+  element('settings-back').addEventListener('click', hideSettings);
+  element('cancel-correction').addEventListener('click', () => correctionController?.abort());
+  element('ai-url').addEventListener('input', () => {
+    // Never reuse a provider key after changing its destination URL.
+    if (element('ai-url').value.trim() !== aiSettings.url) element('ai-key').value = '';
+  });
+  element('ai-settings-form').addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      aiSettings = saveAISettings(window.localStorage, {
+        url: element('ai-url').value, model: element('ai-model').value, format: element('ai-format').value
+      });
+      apiKey = element('ai-key').value.trim();
+      hideSettings();
+      showToast('Paramètres enregistrés. Clé conservée pour cette session.');
+    } catch (error) {
+      element('settings-error').textContent = error.message;
+      element('settings-error').hidden = false;
+    }
+  });
   element('document-menu-button').addEventListener('click', event => {
     if (menuContext) { hideMenu(); return; }
     showDocumentMenu(event);
@@ -441,8 +565,27 @@ function wireEvents() {
     showWindowMenu(event);
   });
   const draftField = element('new-note');
-  draftField.addEventListener('input', () => adjustHeight(draftField));
+  const detectTaskCommand = () => {
+    if (state.draftType !== 'text') return;
+    const content = taskCommandContent(draftField.value);
+    if (content === null) return;
+    state.draftType = 'task';
+    element('draft-completed').checked = false;
+    draftField.value = content;
+    updateDraftAppearance();
+  };
+  draftField.addEventListener('input', event => {
+    if (!event.isComposing) detectTaskCommand();
+    adjustHeight(draftField);
+  });
+  draftField.addEventListener('compositionend', () => { detectTaskCommand(); adjustHeight(draftField); });
   draftField.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && state.correcting) { correctionController?.abort(); return; }
+    if (event.key === 'Escape' && state.draftType === 'task') {
+      state.draftType = 'text';
+      element('draft-completed').checked = false;
+      updateDraftAppearance();
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault(); addNote();
     }
@@ -460,11 +603,16 @@ function wireEvents() {
     if (event.key === 'Escape') hideMenu();
     if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
+    if (!element('settings-page').hidden && (key === 's' || key === 'o')) {
+      event.preventDefault();
+      if (key === 's') element('ai-settings-form').requestSubmit();
+      return;
+    }
     if (key === 's') { event.preventDefault(); saveNotes(event.shiftKey); }
     if (key === 'o') { event.preventDefault(); openNotes(); }
   });
   window.addEventListener('beforeunload', event => {
-    if (state.dirty) { event.preventDefault(); event.returnValue = ''; }
+    if (state.dirty || state.correcting) { event.preventDefault(); event.returnValue = ''; }
   });
   if (storage.native) {
     window.Neutralino.events.on('windowClose', async () => {

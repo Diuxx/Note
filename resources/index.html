@@ -18,13 +18,47 @@
     <div class="titlebar-spacer"></div>
     <button id="window-menu-button" class="window-status-button" type="button" title="Commandes de fenêtre" aria-label="Commandes de fenêtre" aria-haspopup="menu" aria-expanded="false"><span class="status-dot"></span></button>
   </header>
-  <main class="sheet" aria-label="Carnet de notes">
+  <main id="notes-page" class="sheet" aria-label="Carnet de notes">
     <div id="notes-list" class="notes-list" aria-live="off"></div>
     <div class="draft" id="draft" title="Clic droit pour choisir le type et la priorité">
       <span class="draft-marker" aria-hidden="true"></span>
+      <input id="draft-completed" class="task-checkbox" type="checkbox" aria-label="Marquer la nouvelle tâche comme terminée" hidden>
       <textarea id="new-note" rows="1" aria-label="Nouvelle note" placeholder="Écrire une note…" spellcheck="true"></textarea>
     </div>
+    <div id="correction-status" class="correction-status" role="status" hidden>
+      <span id="ai-progress-label">Demande IA en cours…</span><button id="cancel-correction" type="button">Annuler</button>
+    </div>
   </main>
+  <section id="settings-page" class="sheet settings-page" aria-label="Paramètres" hidden>
+    <div class="settings-heading">
+      <h1>Paramètres</h1>
+      <button id="settings-back" class="back-button" type="button">← Retour au carnet</button>
+    </div>
+    <p>API compatible OpenAI Chat Completions.</p>
+    <form id="ai-settings-form">
+      <label for="ai-url">URL de l’API</label>
+      <input id="ai-url" type="url" required placeholder="https://api.openai.com/v1/chat/completions" autocomplete="off" spellcheck="false">
+      <label for="ai-key">Clé API</label>
+      <input id="ai-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help">
+      <small id="ai-key-help">Clé masquée, gardée pour cette session. Facultative en local sans authentification.</small>
+      <label for="ai-model">Modèle</label>
+      <input id="ai-model" type="text" required placeholder="Nom du modèle, par exemple gpt-4.1-mini" autocomplete="off" spellcheck="false" maxlength="200">
+      <label for="ai-format">Contrat de réponse</label>
+      <select id="ai-format">
+        <option value="strict">Schéma JSON strict</option>
+        <option value="json">JSON compatible (validation locale)</option>
+      </select>
+      <small>Mode JSON si le fournisseur ne prend pas en charge le schéma strict.</small>
+      <p class="settings-privacy">Seul le texte à corriger ou traduire est envoyé au fournisseur. Le carnet reste local.</p>
+      <p id="settings-error" class="settings-error" role="alert" hidden></p>
+      <button class="primary-button" type="submit">Enregistrer les paramètres</button>
+    </form>
+    <details class="ai-context"><summary>Voir le contexte et le contrat</summary>
+      <p>Un appel par phrase, sans historique, réponse limitée à 768 tokens. Maximum : 2 000 caractères en entrée.</p>
+      <pre id="ai-context-preview"></pre>
+      <pre id="ai-schema-preview"></pre>
+    </details>
+  </section>
   </div>
   <div class="resize-edge resize-right" data-resize="right" aria-hidden="true"></div>
   <div class="resize-edge resize-bottom" data-resize="bottom" aria-hidden="true"></div>
