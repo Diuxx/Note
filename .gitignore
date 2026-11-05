@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.neu/
+.tmp/
+resources/js/neutralino.js
+resources/js/neutralino.d.ts
+*.log

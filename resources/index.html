@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Daily Notes</title>
+  <link rel="icon" type="image/png" href="/icons/daily-notes.png">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+  <header class="topbar" id="titlebar" aria-label="Barre de fenêtre">
+    <button id="document-menu-button" class="toolbar-button avatar-button" type="button" title="Carnet et actions" aria-label="Ouvrir les actions du carnet" aria-haspopup="menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1.6a6.5 6.5 0 0 1 13 0V20"/></svg>
+    </button>
+    <span class="app-label" aria-hidden="true">Daily Notes</span>
+    <div class="titlebar-spacer"></div>
+    <button id="window-menu-button" class="window-status-button" type="button" title="Commandes de fenêtre" aria-label="Commandes de fenêtre" aria-haspopup="menu" aria-expanded="false"><span class="status-dot"></span></button>
+  </header>
+  <main class="sheet" aria-label="Carnet de notes">
+    <div id="notes-list" class="notes-list" aria-live="off"></div>
+    <div class="draft" id="draft" title="Clic droit pour choisir le type et la priorité">
+      <span class="draft-marker" aria-hidden="true"></span>
+      <textarea id="new-note" rows="1" aria-label="Nouvelle note" placeholder="Écrire une note…" spellcheck="true"></textarea>
+    </div>
+  </main>
+  </div>
+  <div class="resize-edge resize-right" data-resize="right" aria-hidden="true"></div>
+  <div class="resize-edge resize-bottom" data-resize="bottom" aria-hidden="true"></div>
+  <div class="resize-edge resize-corner" data-resize="corner" title="Redimensionner la fenêtre" aria-hidden="true"></div>
+  <div id="context-menu" class="context-menu" role="menu" aria-label="Actions" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <form method="dialog">
+      <h2>Modifications non enregistrées</h2>
+      <p>Continuer sans enregistrer les modifications ?</p>
+      <menu><button value="cancel">Annuler</button><button value="confirm">Continuer sans enregistrer</button></menu>
+    </form>
+  </dialog>
+  <input id="browser-open" type="file" accept=".json,application/json" hidden>
+  <script src="/js/neutralino.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

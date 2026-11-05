@@ -1,0 +1,16 @@
+{
+  "name": "daily-notes",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Portable offline daily notes application",
+  "scripts": {
+    "setup": "neu update",
+    "start": "neu run",
+    "build": "neu build --release --embed-resources",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "@neutralinojs/neu": "^11.0.0"
+  }
+}

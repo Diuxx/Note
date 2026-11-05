@@ -1,0 +1,66 @@
+:root{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#292e38;background:#fff;font-size:13px}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#fff}.sheet{width:min(100%,1100px);margin:0 auto;padding:18px clamp(16px,3vw,42px) 80px}.day-group{margin:0}.day-header{display:flex;align-items:center;gap:10px;margin:19px 0 8px;color:#7d899b;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.today-chip{font-size:10px;font-weight:500;color:#b28a4e;letter-spacing:0;text-transform:none}.note-card{position:relative;border-left:2px solid transparent;padding:6px 10px 7px 10px;margin:0 0 2px;min-height:25px;border-radius:3px;cursor:default}.note-card:hover{background:#f8f9fb}.note-card.priority-info{border-left-color:#6a9dd5}.note-card.priority-important{border-left-color:#e2ae50}.note-card.priority-critical{border-left-color:#e57575}.note-meta{display:none;gap:9px;color:#98a1ad;font-size:10px;align-items:center;margin-bottom:4px}.note-card:hover .note-meta,.note-card:focus-within .note-meta{display:flex}.note-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;min-height:20px}.code-view{background:#f7f8fa;border-radius:4px;padding:8px 10px;margin:3px 0 5px;overflow:auto}.code-view pre{margin:0;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}.token-comment{color:#8793a1}.token-keyword{color:#326fba;font-weight:600}.token-string{color:#21865f}.token-number{color:#a67026}.note-editor{width:100%;display:block;resize:vertical;min-height:44px;padding:5px 7px;font:inherit;line-height:1.55;border:1px solid #d7e0ed;border-radius:4px;outline:0}.note-editor:focus{border-color:#95adcf}.draft{display:flex;align-items:flex-start;gap:9px;margin-top:9px;padding:5px 10px;min-height:34px;border-left:2px solid transparent}.draft:focus-within{border-left-color:#cbd4e0}.draft-marker{width:0}.draft textarea{flex:1;min-width:0;border:0;outline:0;resize:none;overflow:hidden;line-height:1.55;font:inherit;color:inherit;background:transparent;padding:0;min-height:21px}.draft textarea::placeholder{color:#b0b7c2}.draft.priority-info{border-left-color:#6a9dd5}.draft.priority-important{border-left-color:#e2ae50}.draft.priority-critical{border-left-color:#e57575}.draft[data-type="code"]{background:#f7f8fa}.draft[data-type="code"] textarea{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.context-menu{position:fixed;z-index:100;min-width:205px;max-height:min(80vh,520px);overflow-y:auto;background:white;border:1px solid #e5e9ee;border-radius:8px;padding:5px;box-shadow:0 8px 30px #1b2a411f}.menu-item{width:100%;background:transparent;border:0;border-radius:5px;color:#374151;display:flex;align-items:center;justify-content:space-between;text-align:left;font:12px/1.4 inherit;padding:7px 10px;cursor:pointer}.menu-item:hover,.menu-item:focus-visible{background:#f1f4f8;outline:0}.menu-item[aria-checked="true"]:after{content:'✓';color:#6b87a8}.menu-item.danger{color:#bb4545}.menu-label{padding:7px 10px 3px;color:#8993a1;font-size:10px;font-weight:650}.menu-divider{height:1px;background:#edf0f3;margin:5px 3px}.toast{position:fixed;right:18px;bottom:18px;max-width:min(420px,calc(100vw - 36px));padding:10px 13px;border-radius:6px;background:#2b3645;color:#fff;font-size:12px;box-shadow:0 6px 20px #0002;z-index:110}.toast[data-error="true"]{background:#a54444}.confirm-dialog{border:1px solid #dce3eb;border-radius:9px;box-shadow:0 16px 48px #0002;padding:20px;max-width:420px}.confirm-dialog::backdrop{background:#202a3866}.confirm-dialog h2{font-size:15px}.confirm-dialog p{font-size:13px}.confirm-dialog menu{padding:10px 0 0;display:flex;justify-content:flex-end;gap:9px}.confirm-dialog button{background:#f5f6f9;border:1px solid #dde3ec;border-radius:5px;padding:8px 10px;cursor:pointer}[hidden]{display:none!important}
+
+/* Discreet toolbar: document actions stay accessible without crowding notes. */
+.topbar{position:sticky;top:0;z-index:20;height:35px;display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:3px 13px;background:#fff;border-bottom:1px solid #f3f4f6}
+.toolbar-button{width:27px;height:27px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#737b87;cursor:pointer}
+.toolbar-button:first-child{background:#f2f2f5;border-radius:50%}
+.toolbar-button:hover,.toolbar-button:focus-visible{background:#eaeef4;outline:none}
+.toolbar-button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sheet{padding-top:8px}
+
+/* v0.1.0: window chrome is replaced by a compact, draggable toolbar. */
+:root{background:#fff;color:#22232a;font-size:13px}
+body{background:#fff;min-width:360px}
+.topbar{position:sticky;top:0;z-index:20;height:54px;display:flex;align-items:center;justify-content:initial;gap:9px;padding:0 16px;background:#fff;border-bottom:1px solid #f0f0f2;user-select:none}
+.toolbar-button{width:34px;height:34px;flex:none;border-radius:50%;background:#f5f5f7;color:#565e69}
+.toolbar-button:first-child{background:#f5f5f7}
+.toolbar-button svg{width:17px;height:17px}
+.app-label{font-size:12px;font-weight:650;color:#8a8e99;letter-spacing:.01em;pointer-events:none}
+.titlebar-spacer{flex:1;min-width:15px}
+.window-status-button{height:34px;width:34px;display:grid;place-items:center;flex:none;border:0;background:#f6f7f8;border-radius:50%;cursor:pointer}
+.window-status-button:hover,.window-status-button:focus-visible{background:#ebf0ec;outline:none}
+.status-dot{width:12px;height:12px;background:#50ba7a;border-radius:50%;box-shadow:0 0 0 3px #50ba7a1c}
+.sheet{width:100%;padding:7px 17px 55px}
+.day-header{font-size:10px;margin:15px 4px 10px;color:#90939e;letter-spacing:.045em}
+.today-chip{color:#a0a4ac}
+.note-card{border:0!important;border-radius:15px;padding:12px 15px;margin:0 0 8px;background:#f1f1f3;min-height:43px;transition:background-color .12s ease}
+.note-card:hover{background:#eaeaed}
+.note-card.priority-info{background:#e9f1fa}
+.note-card.priority-info:hover{background:#dfebf8}
+.note-card.priority-important{background:#fff2d9}
+.note-card.priority-important:hover{background:#ffebc4}
+.note-card.priority-critical{background:#ffe6e6}
+.note-card.priority-critical:hover{background:#ffdbdb}
+.note-card .note-meta{display:none}
+.note-card .note-content{line-height:1.5}
+.note-card .code-view{background:#ffffff8a;border-radius:9px;margin:4px 0 0;padding:8px 10px}
+.note-card .code-view pre{font-size:12px}
+.note-editor{background:#fff9;border:1px solid #bbbfc8;border-radius:9px;padding:7px 8px;resize:none}
+.draft{border:0!important;margin:3px 0 0;padding:11px 15px;min-height:42px;background:#fafafb;border-radius:14px}
+.draft:focus-within{background:#f5f5f7;box-shadow:inset 0 0 0 1px #e9e9ee}
+.draft.priority-info{background:#f0f6fd}.draft.priority-important{background:#fff9ed}.draft.priority-critical{background:#fff0f0}
+.draft[data-type="code"]{background:#f5f5f7}
+.draft textarea{min-height:20px}
+.context-menu{min-width:192px;border-radius:13px;border-color:#ececf0;box-shadow:0 15px 40px #0002;padding:6px}
+.menu-item{padding:8px 10px;border-radius:7px}
+.menu-item:hover,.menu-item:focus-visible{background:#f3f3f5}
+@media(max-width:500px){.sheet{padding-left:10px;padding-right:10px}.topbar{padding:0 10px}.note-card{padding:10px 12px}.app-label{font-size:11px}}
+
+
+/* Rounded native window: transparent OS surface + one opaque, clipped app shell. */
+:root { background:transparent; }
+html, body { width:100%; height:100%; min-height:0; background:transparent; overflow:hidden; }
+body { position:relative; min-width:0; }
+.app-shell { width:100%; height:100%; background:#fff; border-radius:20px; overflow:hidden; clip-path:inset(0 round 20px); display:flex; flex-direction:column; }
+.app-shell .topbar { position:relative; flex:none; }
+.app-shell .sheet { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; }
+body.is-maximized .app-shell { border-radius:0; clip-path:none; }
+
+/* Frameless windows have no reliable native hit targets on every OS. */
+.resize-edge { position:fixed; z-index:35; touch-action:none; user-select:none; }
+.resize-right { right:0; top:35px; bottom:13px; width:7px; cursor:ew-resize; }
+.resize-bottom { bottom:0; left:35px; right:13px; height:7px; cursor:ns-resize; }
+.resize-corner { right:0; bottom:0; width:19px; height:19px; cursor:nwse-resize; }
+.resize-corner::after { content:''; position:absolute; width:6px; height:6px; right:7px; bottom:7px; border-right:1.5px solid #b7bdc4; border-bottom:1.5px solid #b7bdc4; border-radius:0 0 2px 0; }
+body.is-maximized .resize-edge { display:none; }
+body.is-resizing, body.is-resizing * { cursor:inherit!important; user-select:none!important; }

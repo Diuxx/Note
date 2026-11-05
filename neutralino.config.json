@@ -1,0 +1,53 @@
+{
+  "applicationId": "dev.nicoblog.dailynotes",
+  "version": "0.1.1",
+  "applicationName": "Daily Notes",
+  "applicationIcon": "resources/icons/daily-notes.png",
+  "defaultMode": "window",
+  "documentRoot": "/resources/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "singlePageServe": true,
+  "dataLocation": "system",
+  "storageLocation": "system",
+  "nativeAllowList": [
+    "app.exit",
+    "os.showOpenDialog",
+    "os.showSaveDialog",
+    "filesystem.readFile",
+    "filesystem.writeFile",
+    "window.minimize",
+    "window.maximize",
+    "window.unmaximize",
+    "window.isMaximized",
+    "window.setDraggableRegion",
+    "window.beginDrag",
+    "window.getSize",
+    "window.setSize",
+    "window.setBorderless"
+  ],
+  "modes": {
+    "window": {
+      "title": "Daily Notes",
+      "icon": "/resources/icons/daily-notes.png",
+      "width": 680,
+      "height": 530,
+      "minWidth": 440,
+      "minHeight": 310,
+      "center": true,
+      "enableInspector": false,
+      "exitProcessOnClose": false,
+      "borderless": true,
+      "resizable": true,
+      "transparent": true
+    }
+  },
+  "cli": {
+    "binaryName": "daily-notes",
+    "resourcesPath": "/resources/",
+    "binaryVersion": "6.10.0",
+    "clientVersion": "6.10.0",
+    "clientLibrary": "/resources/js/neutralino.js"
+  }
+}
