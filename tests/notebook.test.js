@@ -8,21 +8,21 @@ import { NotebookStore } from '../src/core/store.js';
 
 const sample = () => record(createNote({ content: 'Original' }));
 
-test('legacy v1/v2 migration retains IDs, dates, text and task state; v3 round trips tombstones', () => {
+test('legacy v1/v2 migration retains IDs, dates, text and task state; v3 round trips tombstones', async () => {
   for (const version of [1, 2]) {
     const note = createNote({ content: '<script>danger</script>', type: version === 1 ? 'code' : 'task' });
-    const [migrated] = parseImport(JSON.stringify({ version, notes: [note] }));
+    const [migrated] = await parseImport(JSON.stringify({ version, notes: [note] }));
     for (const key of Object.keys(note)) assert.deepEqual(migrated[key], note[key]);
     const deleted = revise(migrated, { deleted: true });
-    assert.deepEqual(parseImport(exportNotebook([deleted])), [deleted]);
+    assert.deepEqual(await parseImport(exportNotebook([deleted])), [deleted]);
   }
 });
 
-test('invalid imports are rejected before writes; import conflicts preserve both notes', () => {
-  assert.throws(() => parseImport('{'));
-  assert.throws(() => parseImport('{"version":4,"notes":[]}'));
+test('invalid imports are rejected before writes; import conflicts preserve both notes', async () => {
+  await assert.rejects(() => parseImport('{'));
+  await assert.rejects(() => parseImport('{"version":4,"notes":[]}'));
   const original = sample();
-  assert.throws(() => parseImport(JSON.stringify({ version: 3, notes: [{ ...original, revision: null }] })));
+  await assert.rejects(() => parseImport(JSON.stringify({ version: 3, notes: [{ ...original, revision: null }] })));
   assert.equal(importRecords([original], [original]).length, 1);
   const edited = revise(original, { content: 'Imported' });
   const merged = importRecords([original], [edited]);
@@ -75,4 +75,27 @@ test('stale editor writes are rejected and failed transactions preserve stored n
   await assert.rejects(store.edit(original.id, { content: 'C' }, original.revision));
   assert.equal(store.records[0].content, 'B');
   db.close();
+});
+
+test('reimporting a v3 conflict preserves subsequent edits and deletions', async () => {
+  const original = sample();
+  const incoming = revise(original, { content: 'Imported' });
+  const first = importRecords([original], [incoming]);
+  const edited = revise(first[1], { content: 'My newer edit' });
+  assert.deepEqual(importRecords([original, edited], [incoming]), [original, edited]);
+  const deleted = revise(edited, { deleted: true });
+  assert.deepEqual(importRecords([original, deleted], [incoming]), [original, deleted]);
+});
+
+test('legacy imports derive stable revisions and do not duplicate divergent variants', async () => {
+  const original = sample();
+  const source = JSON.stringify({ version: 2, notes: [{ ...original, content: 'Legacy' }] });
+  const first = await parseImport(source);
+  const second = await parseImport(source);
+  assert.deepEqual(first, second);
+  const merged = importRecords([original], first);
+  assert.equal(merged.length, 2);
+  assert.deepEqual(importRecords(merged, second), merged);
+  const edited = revise(merged[1], { content: 'Edited legacy' });
+  assert.deepEqual(importRecords([original, edited], second), [original, edited]);
 });

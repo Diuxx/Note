@@ -27,11 +27,18 @@ export function validateRecords(values) {
   });
 }
 
-export function parseImport(text) {
+export async function parseImport(text) {
   if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) throw new Error('Import limité à 20 Mio.');
   const value = JSON.parse(text);
   if (value?.version === 3) return validateRecords(value.notes);
-  return validateDocument(value).notes.map(record);
+  // Legacy files have no revision. Derive a stable one from normalized content
+  // so importing the same historical version never creates another variant.
+  return Promise.all(validateDocument(value).notes.map(async note => {
+    const bytes = new TextEncoder().encode(JSON.stringify(note));
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    const revision = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    return { ...note, revision, deleted: false };
+  }));
 }
 
 export function exportNotebook(records) {
@@ -42,12 +49,37 @@ export function monthOf(note) {
   return new Date(note.createdAt).toISOString().slice(0, 7);
 }
 
+export function fileOf(note) {
+  return `notes-${monthOf(note)}.json`;
+}
+
+export function recordsByFile(records) {
+  const files = new Map();
+  for (const note of records) {
+    const name = fileOf(note);
+    if (!files.has(name)) files.set(name, []);
+    files.get(name).push(note);
+  }
+  return files;
+}
+
 export function monthlyFiles(records) {
-  return [...new Set(records.map(note => `notes-${monthOf(note)}.json`))].sort();
+  return [...recordsByFile(records).keys()].sort();
+}
+
+export function recordsEqual(left, right) {
+  if (left.length !== right.length) return false;
+  const byId = new Map(right.map(note => [note.id, note]));
+  return left.every(note => same(note, byId.get(note.id)));
+}
+
+export function dirtyFiles({ records, bases }) {
+  return [...recordsByFile(records)].filter(([name, notes]) =>
+    !recordsEqual(notes, bases[name]?.records ?? [])).map(([name]) => name);
 }
 
 export function recordsForFile(records, name) {
-  return records.filter(note => name === `notes-${monthOf(note)}.json`);
+  return records.filter(note => name === fileOf(note));
 }
 
 export function validateRemote(data, name) {
@@ -78,16 +110,39 @@ export function mergeRecords(base, local, remote) {
   return [...result.values()];
 }
 
+function importContent(note) {
+  const { id, ...content } = validateDocument({ version: 2, notes: [note] }).notes[0];
+  return JSON.stringify({ ...content, deleted: note.deleted });
+}
+
 export function importRecords(existing, incoming) {
   const result = new Map(existing.map(note => [note.id, note]));
+  const variants = new Map();
+  for (const note of existing) {
+    if (!note.conflictOf) continue;
+    if (!variants.has(note.conflictOf)) variants.set(note.conflictOf, []);
+    variants.get(note.conflictOf).push(note);
+  }
   for (const note of incoming) {
     const current = result.get(note.id);
-    const content = value => JSON.stringify(validateDocument({ version: 2, notes: [value] }).notes[0]);
-    if (!current) result.set(note.id, note);
-    else if (content(current) !== content(note) || current.deleted !== note.deleted) {
-      const copy = { ...note, id: `${note.id}~${note.revision}`, conflictOf: note.id };
-      result.set(copy.id, copy);
+    if (!current) {
+      result.set(note.id, note);
+      continue;
     }
+    const content = importContent(note);
+    if (importContent(current) === content ||
+        variants.get(note.id)?.some(variant => importContent(variant) === content)) continue;
+    const copy = { ...note, id: `${note.id}~${note.revision}`, conflictOf: note.id };
+    const previous = result.get(copy.id);
+    // A prior import may have been edited or deleted. Never restore it over
+    // user changes. A collision with an unrelated ID is an invalid import.
+    if (previous) {
+      if (previous.conflictOf !== note.id) throw new Error('Identifiant de variante en conflit.');
+      continue;
+    }
+    result.set(copy.id, copy);
+    if (!variants.has(note.id)) variants.set(note.id, []);
+    variants.get(note.id).push(copy);
   }
   return [...result.values()];
 }

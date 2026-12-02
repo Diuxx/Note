@@ -35,7 +35,9 @@ root, not a subdirectory. Production requires HTTPS for PWA and clipboard APIs.
 Save each desktop notebook before migration. In Settings, import its v1 or v2
 JSON file. Imports are additive and never modify the source file. IDs, dates,
 types, priorities, languages, content, and task states are retained. Divergent
-notes with the same ID are kept as separate variants. The original source text
+notes with the same ID are kept as separate variants. Repeated imports do not
+create duplicate variants or overwrite a variant edited or deleted after import.
+Legacy imports derive stable revisions from the normalized note content. The original source text
 is saved in an IndexedDB backup transaction with the imported notes. Invalid
 files are rejected in full. Limits: 20 MiB per import, 100,000 notes per document,
 and 1,000,000 characters per note.
@@ -86,8 +88,13 @@ Login uses `/auth/google/start?app=note&return_to=...`; Drive authorization uses
 `/api/logout`. Requests include session cookies, never Google tokens.
 Authentication is optional. Login does not attach anonymous notes: Settings
 provides a confirmed copy to the account, retaining the anonymous notebook.
-Offline startup opens the last account's local partition. This is not encryption
-or protection against another person using the same browser profile.
+Settings lets you select the anonymous or authenticated Google notebook without
+logging out. Selection persists across reloads and foreground refreshes. An
+explicit Google login opens that account's notebook; if a different Google
+account is detected, the previous account's notebook is no longer automatically
+selected (finish any active draft first). Offline startup opens the last
+selected local partition. This is not encryption or protection against another
+person using the same browser profile.
 
 ## Synchronization and Conflicts
 
@@ -96,8 +103,11 @@ creation-month partitions such as `notes-2026-12.json`. Display dates use local
 time. GET returns the server version; PUT sends
 `{"version":N,"data":{"version":3,"notes":[...]}}`. New files use version 0.
 
-Sync runs at startup, 1.5 seconds after edits, on reconnect and foreground, and
-through the header button. Typing does not wait for the network. The last
+Full sync runs at startup, on reconnect and foreground, and through the header
+button. After edits, a 1.5-second debounce syncs only months differing from
+their last acknowledged content; a queued full sync takes precedence. A full
+refresh still reads every known remote month to discover external changes.
+Typing does not wait for the network. The last
 acknowledged content is a three-way merge base. Concurrent changes retain
 recovery copies marked "Version conservée". Inspect these and delete unwanted
 variants explicitly. Timestamps alone never resolve conflicts. Deletions use
@@ -106,17 +116,37 @@ up to three attempts. Failed or ambiguous uploads retain local work.
 
 Identity limits requests to 1 MiB. The frontend refuses payloads over 1,000,000
 UTF-8 bytes before uploading. An oversized month remains local with an explicit
-error; automatic subdivision is not implemented. Export a backup and reduce
-unusually large note content before retrying. Accumulated tombstones and
+error naming the affected month; other months continue to synchronize. Errors
+in an individual file do not stop the rest of the batch, unless the account
+or authorization can no longer be verified. Automatic subdivision is not
+implemented. Export a backup and reduce unusually large note content before
+retrying. Accumulated tombstones and
 conflict variants also count toward this limit.
 
-The client verifies the account before remote operations, partitions local state
-by stable Identity user ID, and checks again before acknowledging uploads.
-Identity has no server-enforced expected-account parameter: an external cookie
-change between the check and PUT cannot be atomically prevented by this client.
-Avoid switching Google accounts in another application during a sync. Closing
-that race requires a future server contract change, outside this repository.
-Identity's single-writer deployment constraints still apply.
+The client verifies the account before and after each remote operation and
+before accepting remote data into the local notebook. Where Web Locks are
+available, Note serializes synchronization and explicit logout across its own
+tabs. Local partitions use stable Identity user IDs.
+
+**Remaining server-side security requirement:** Identity does not currently bind
+each request to the intended account. A cookie change between the verification
+and a PUT may still send data to the wrong account; client checks cannot make
+this atomic. Do not switch Google accounts in another application during sync.
+
+Proposed compatible Identity contract (not implemented in Identity here):
+
+- Accept an optional `X-Expected-User-Id` header for every synchronization
+  route, including list, read, write, rename and delete, and allow it in CORS.
+- Compare it to the authenticated session user ID on the server before any
+  Drive operation; reject mismatches with HTTP 409 and
+  `SYNC_ACCOUNT_MISMATCH`, without reading or mutating Drive.
+- Advertise support via a session capability; Note can then require the header
+  for its requests and fail closed if support is unavailable.
+- Bind all Drive operations to the validated session's credentials and cover
+  mismatched-account tests for both reads and writes.
+
+The Identity repository has not been changed. Identity's single-writer
+deployment constraints still apply.
 
 ## Optional AI
 
@@ -177,7 +207,11 @@ Deployment and Linux/Nginx execution have not been performed in this workspace.
 `npm test` covers legacy migration, validation, escaped code rendering, AI
 contracts, IndexedDB transactions and account isolation, stale editor writes,
 three-way merges, tombstones, retries, lost upload responses, and edits during
-upload. Fake IndexedDB tests do not replace device testing.
+upload. Tests also cover repeated legacy/v3 imports, account changes during reads,
+partial monthly failures, explicit notebook selection, and a synthetic
+120-month history: one edited month requires one monthly read in dirty mode
+versus 120 reads in full mode. Fake IndexedDB and mocked Identity tests do not
+replace device testing.
 
 The local browser has been checked for note creation, persistence after reload,
 task commands/toggling, editing and priority changes, plus launch and note creation

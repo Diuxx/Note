@@ -1,3 +1,5 @@
+export const MAX_SYNC_BYTES = 1000000;
+
 export class IdentityError extends Error {
   constructor(status, code) {
     super(`Identity : ${code} (HTTP ${status}).`);
@@ -40,8 +42,8 @@ export class Identity {
   }
   write(name, version, records) {
     const body = { version, data: { version: 3, notes: records } };
-    if (new TextEncoder().encode(JSON.stringify(body)).length > 1000000) {
-      throw new Error(`${name} dépasse la limite Drive. Les notes restent sauvegardées localement ; exportez une sauvegarde.`);
+    if (new TextEncoder().encode(JSON.stringify(body)).length > MAX_SYNC_BYTES) {
+      throw new IdentityError(413, 'PAYLOAD_TOO_LARGE');
     }
     return this.request(`/api/sync/note/files/${encodeURIComponent(name)}`, { method: 'PUT', body });
   }

@@ -17,10 +17,14 @@ ui/app.js -> core/store.js -> core/storage.js -> IndexedDB
 - `src/core/storage.js` stores account-partitioned notebooks and original imports
   atomically. `store.js` rejects stale editor writes. Deletions are tombstones.
 - `src/services/` uses Identity cookies and version-checked monthly JSON writes.
-  Concurrent variants receive stable recovery IDs; failed uploads remain local.
-  IndexedDB serializes tab writes; Web Locks serialize sync where available.
+  Concurrent variants receive stable recovery IDs; repeated imports preserve edits.
+  Failed uploads remain local. Expected-account enforcement still needs Identity support.
+  IndexedDB serializes tab writes; Web Locks serialize sync and logout where available.
+  Edit-triggered sync reads only dirty months; full refresh discovers remote changes.
+  Per-file failures remain pending without blocking unrelated months.
 - `src/ui/` renders text safely, uses the shared escaped code highlighter, and
-  handles account transitions, drafts, controls, and optional AI requests.
+  handles drafts, controls, and optional AI requests. Account selection and sync
+  scheduling are separate modules. Session and notebook selection are independent.
 - `src/sw.js` caches an explicit build-generated same-origin static list.
   Updates wait for a user action; authenticated API responses are never cached.
 - Design System dependency is pinned by Git commit. New UI classes use `nz-`.

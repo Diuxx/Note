@@ -5,15 +5,18 @@ import { parseImport, exportNotebook, MAX_IMPORT_BYTES } from '../core/notebook.
 import { openDatabase, NotebookStorage } from '../core/storage.js';
 import { NotebookStore } from '../core/store.js';
 import { Identity } from '../services/identity.js';
-import { SyncService } from '../services/sync.js';
+import { SyncService, withSyncLock } from '../services/sync.js';
 import { element, node, renderNotes } from './render.js';
 import { setupPwa } from '../pwa/install.js';
+import { googleAccount, savedAccount, rememberAccount, accountAfterSession, renderAccount } from './account.js';
+import { SyncController } from './sync-controller.js';
 
 const identity = new Identity(document.querySelector('meta[name="identity-url"]').content);
-let store, storage, sync, session;
-let apiKey = '', aiSettings, editing, pending = 0, syncTimer, aiController;
-let syncAgain = false, synchronizing = false, syncingAccount = null;
+let store, storage, syncController, session;
+let apiKey = '', aiSettings, editing, pending = 0, aiController;
 let accountTransition = false;
+let refreshInProgress = false;
+let sessionGeneration = 0;
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('note-pwa') : null;
 try { aiSettings = loadAISettings(localStorage); } catch { aiSettings = loadAISettings({ getItem: () => null }); }
 
@@ -27,6 +30,7 @@ function status(text, error = false) {
   if (error) message(text, true);
 }
 async function perform(action) {
+  if (accountTransition) { message('Changement de carnet en cours.'); return; }
   pending++;
   try { return await action(); } catch (error) { message(error.message, true); }
   finally { pending--; }
@@ -40,6 +44,7 @@ function render() {
   renderNotes(store.records, element('search').value, {
     copy: note => perform(async () => { await navigator.clipboard.writeText(note.content); message('Note copiée.'); }),
     edit: note => {
+      if (accountTransition) return;
       editing = { ...note, account: store.account };
       for (const key of ['content', 'type', 'language', 'importance']) element(`edit-${key}`).value = note[key];
       element('edit-error').textContent = ''; element('editor').showModal();
@@ -55,62 +60,57 @@ function render() {
   });
 }
 
-function scheduleSync() {
-  status(store.account === 'anonymous' ? 'Local' : 'À synchroniser');
-  clearTimeout(syncTimer); syncAgain = true;
-  syncTimer = setTimeout(() => { void synchronize(); }, 1500);
-}
-async function synchronize() {
-  if (!store || accountTransition || store.account === 'anonymous') return;
-  if (!navigator.onLine) { status('Hors ligne'); return; }
-  if (synchronizing) { syncAgain = true; return; }
-  synchronizing = true; syncAgain = false; syncingAccount = store.account;
-  try { await sync.run(store.account); await store.load(); channel?.postMessage({ type: 'saved' }); }
-  catch { /* SyncService already reports the failure and preserves pending data. */ }
-  finally {
-    synchronizing = false; syncingAccount = null;
-    if (syncAgain) { clearTimeout(syncTimer); syncTimer = setTimeout(() => { void synchronize(); }, 1500); }
-  }
-}
-
 function updateAccountUI() {
-  const connected = !!session?.authenticated;
-  element('account').textContent = connected ? (session.user.name || session.user.email || 'G').slice(0, 1).toUpperCase() : 'N';
-  element('account').setAttribute('aria-label', connected ? `Compte ${session.user.email}` : 'Compte Google');
-  const matchingAccount = connected && store.account === `google:${session.user.id}`;
-  element('account-label').textContent = store.account === 'anonymous' ? 'Carnet local anonyme — cet appareil uniquement.' :
-    matchingAccount ? `${session.user.name || ''} · ${session.user.email}` : 'Carnet du dernier compte — reconnectez ce compte pour synchroniser.';
-  element('login').hidden = connected;
-  element('logout').hidden = !connected;
-  element('drive').hidden = !connected || session.driveConnected;
-  element('attach-local').hidden = !matchingAccount;
-  element('local-account').hidden = store.account === 'anonymous';
+  renderAccount(store.account, session);
 }
 
 async function activateAccount(account) {
   if (account === store.account) return;
-  if (pending || aiController || element('draft').value || element('editor').open) {
+  if (pending || aiController || syncController.running || element('draft').value || element('editor').open) {
     throw new Error('Terminez ou conservez votre saisie avant de changer de carnet.');
   }
   const wasTransitioning = accountTransition;
   accountTransition = true;
-  try { await store.switchAccount(account); }
+  try {
+    await store.switchAccount(account);
+    syncController.clearQueue();
+  }
   finally { accountTransition = wasTransitioning; }
-  try { localStorage.setItem('note.last-account', account); } catch { /* Account contents remain in IndexedDB. */ }
+  rememberAccount(window, account);
   status(account === 'anonymous' ? 'Local' : 'À synchroniser');
 }
 async function refreshSession() {
-  if (!navigator.onLine || accountTransition) return;
+  if (!navigator.onLine || accountTransition || refreshInProgress) return;
+  refreshInProgress = true;
+  const generation = sessionGeneration;
   try {
     const next = await identity.session();
+    if (generation !== sessionGeneration || accountTransition) return;
+    if (googleAccount(session) && googleAccount(session) !== googleAccount(next)) apiKey = '';
     session = next;
-    const account = next.authenticated ? `google:${next.user.id}` : 'anonymous';
-    await activateAccount(account);
-    updateAccountUI(); await synchronize();
-  } catch (error) {
-    if (store.account !== 'anonymous') message('Identity indisponible. Le carnet reste accessible localement. ' + error.message, true);
+    const url = new URL(location.href);
+    const fromLogin = url.searchParams.get('auth') === 'connected';
+    await activateAccount(accountAfterSession(store.account, next, fromLogin));
+    if (fromLogin) {
+      url.searchParams.delete('auth');
+      history.replaceState(null, '', url);
+    }
     updateAccountUI();
-  }
+    if (googleAccount(session) === store.account) void syncController.run();
+    else if (store.account !== 'anonymous') status('Compte à reconnecter');
+  } catch (error) {
+    if (store.account !== 'anonymous') message('Identity : ' + error.message, true);
+    updateAccountUI();
+  } finally { refreshInProgress = false; }
+}
+
+async function selectAccount(account) {
+  try {
+    if (accountTransition) return;
+    await activateAccount(account);
+    updateAccountUI();
+    if (googleAccount(session) === account) await syncController.run();
+  } catch (error) { message(error.message, true); }
 }
 
 async function submitNote(event) {
@@ -181,24 +181,31 @@ function wireEvents() {
   for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => element(button.dataset.close).close();
   element('settings').addEventListener('close', () => { element('ai-key').value = ''; });
   element('theme').onclick = () => window.nicolabzTheme.toggle();
-  element('sync').onclick = () => { if (store.account === 'anonymous') openSettings(); else void synchronize(); };
+  element('sync').onclick = () => { if (store.account === 'anonymous') openSettings(); else void syncController.run(); };
   for (const [id, drive] of [['login', false], ['drive', true]]) element(id).onclick = () => {
     if (!navigator.onLine) { message('Connexion Internet nécessaire.', true); return; }
-    if (pending || element('draft').value || element('editor').open) { message('Enregistrez votre saisie avant la connexion.', true); return; }
+    if (accountTransition || pending || syncController.running || element('draft').value || element('editor').open) { message('Terminez la saisie ou la synchronisation avant la connexion.', true); return; }
     location.assign(identity.loginUrl(location.origin + '/', drive));
   };
   element('logout').onclick = async () => {
-    if (pending || synchronizing || element('draft').value || element('editor').open) { message('Terminez la saisie ou la synchronisation avant de vous déconnecter.', true); return; }
+    if (accountTransition || pending || syncController.running || element('draft').value || element('editor').open) { message('Terminez la saisie ou la synchronisation avant de vous déconnecter.', true); return; }
     accountTransition = true;
-    try { await identity.logout(); session = null; apiKey = ''; await activateAccount('anonymous'); updateAccountUI(); channel?.postMessage({ type: 'session' }); }
+    sessionGeneration++;
+    try {
+      await withSyncLock(() => identity.logout());
+      session = null; apiKey = '';
+      await activateAccount('anonymous');
+      updateAccountUI();
+      channel?.postMessage({ type: 'session' });
+    }
     catch (error) { message(error.message, true); }
     finally { accountTransition = false; }
   };
-  element('local-account').onclick = () => perform(async () => {
-    // This navigation is explicit; a pending draft must stay in its current account.
-    if (pending > 1 || element('draft').value || element('editor').open) throw new Error('Terminez votre saisie avant de changer de carnet.');
-    await store.switchAccount('anonymous'); updateAccountUI(); status('Local');
-  });
+  element('local-account').onclick = () => selectAccount('anonymous');
+  element('google-account').onclick = () => {
+    const account = googleAccount(session);
+    if (account) void selectAccount(account);
+  };
   element('attach-local').onclick = () => perform(async () => {
     const account = store.account;
     if (account !== `google:${session?.user?.id}`) throw new Error('Reconnectez le compte de ce carnet avant d’associer des notes.');
@@ -214,7 +221,7 @@ function wireEvents() {
     try {
       if (!file) return;
       if (file.size > MAX_IMPORT_BYTES) throw new Error('Import limité à 20 Mio.');
-      const text = await file.text(); const notes = parseImport(text);
+      const text = await file.text(); const notes = await parseImport(text);
       if (account !== store.account) throw new Error('Le compte a changé. Réessayez l’import.');
       await store.import(notes, text); message(`${notes.length} notes importées. Le fichier source est conservé en sauvegarde locale.`);
     } finally { element('import-file').value = ''; }
@@ -229,7 +236,9 @@ function wireEvents() {
     } catch (error) { message(error.message, true); }
   };
   element('edit-form').onsubmit = async event => {
-    event.preventDefault(); pending++;
+    event.preventDefault();
+    if (accountTransition) return;
+    pending++;
     try {
       if (editing.account !== store.account) throw new Error('Le compte a changé.');
       const changes = {};
@@ -264,16 +273,16 @@ function wireEvents() {
 
 async function start() {
   storage = new NotebookStorage(await openDatabase());
-  let account = 'anonymous';
-  try { const saved = localStorage.getItem('note.last-account'); if (saved?.startsWith('google:')) account = saved; } catch { /* Default to anonymous. */ }
-  store = new NotebookStore(storage, account);
-  sync = new SyncService(storage, identity, (text, error) => {
-    if (store.account === syncingAccount) status(text, error);
+  store = new NotebookStore(storage, savedAccount(window));
+  const sync = new SyncService(storage, identity, (text, error) => {
+    if (store.account === syncController.account) status(text, error);
   });
+  syncController = new SyncController({ store, sync, status, canSync: () => !accountTransition,
+    onChange: () => channel?.postMessage({ type: 'saved' }) });
   wireEvents(); store.addEventListener('change', render);
-  store.addEventListener('saved', () => { channel?.postMessage({ type: 'saved' }); scheduleSync(); });
+  store.addEventListener('saved', () => { channel?.postMessage({ type: 'saved' }); syncController.schedule(); });
   await store.load(); updateAccountUI(); status(navigator.onLine ? 'Local' : 'Hors ligne');
-  setupPwa({ canReload: () => !pending && !element('draft').value && !element('editor').open, message });
+  setupPwa({ canReload: () => !pending && !accountTransition && !syncController.running && !element('draft').value && !element('editor').open, message });
   void refreshSession();
 }
 start().catch(error => { element('composer').inert = true; message(`Stockage indisponible : ${error.message}. Aucune note ne sera ajoutée sans sauvegarde.`, true); });
