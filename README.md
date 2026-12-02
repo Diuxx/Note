@@ -1,21 +1,25 @@
-# Daily Notes
+# Note
 
-Daily Notes is a small desktop notebook for keeping daily notes, code snippets, and tasks together. Your notebook stays on your device; optional AI tools can correct or translate text through an API you configure.
+Note is a small daily notebook for text, code snippets, and tasks. Notes save
+automatically on your device and remain available offline after the first
+successful PWA visit. Google Drive sync and AI tools are optional.
 
 ## Features
 
-- Organize notes by day, with text, code, task, and priority options.
-- Import and export notebooks as JSON.
-- Optionally correct or translate text with a compatible AI API.
+- Daily timeline, search, priorities, and editable tasks.
+- Import Note v1/v2 notebooks and export JSON backups.
+- Optional Google sign-in and versioned monthly Drive synchronization.
+- Light and dark themes, mobile controls, and PWA installation.
+- Optional text correction and translation through your chosen API.
 
 ## Quick start
 
-Requires Node.js and an internet connection for the initial setup.
+Requires Node.js 22.13+ and npm.
 
-```bash
-npm install
-npm run setup
-npm start
+```sh
+npm ci
+npm run dev
 ```
 
-For detailed usage, configuration, and development instructions, see the [usage guide](docs/USAGE.md).
+Open http://localhost:8082. See the [usage guide](docs/USAGE.md) for configuration,
+testing, migration, and deployment instructions.

@@ -7,10 +7,17 @@
   "scripts": {
     "setup": "neu update",
     "start": "neu run",
-    "build": "neu build --release --embed-resources",
+    "dev": "eleventy --serve --port=8082",
+    "build": "eleventy",
+    "build:desktop": "neu build --release --embed-resources",
     "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
-    "@neutralinojs/neu": "^11.0.0"
+    "@neutralinojs/neu": "^11.0.0",
+    "fake-indexeddb": "6.2.4"
+  },
+  "dependencies": {
+    "@11ty/eleventy": "3.1.2",
+    "@nicolabz/design-system": "github:Diuxx/nicolabz-design-system#3a27a6a1060f934d876184d62853893f6f8b82e2"
   }
 }

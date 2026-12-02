@@ -1,0 +1,92 @@
+---
+permalink: /index.html
+---
+{% macro icon(name) %}<svg class="nz-icon" aria-hidden="true"><use href="/nicolabz/icons/icons.svg#{{ name }}"></use></svg>{% endmacro %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a201c"><meta name="description" content="Un carnet quotidien, simple et disponible hors ligne.">
+  <meta name="identity-url" content="{{ identityUrl | escape }}">
+  <title>Note — Carnet quotidien</title>
+  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/assets/icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/nicolabz/styles/theme.css"><link rel="stylesheet" href="/nicolabz/styles/components.css">
+  <link rel="stylesheet" href="/nicolabz/styles/icons.css"><link rel="stylesheet" href="/styles/app.css">
+  <script src="/nicolabz/theme.js"></script><script src="/nicolabz/components.js" defer></script>
+  <script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+  <div class="nz-notebook">
+    <header class="nz-app-header">
+      <h1>{{ icon('square-pen') }} Note</h1>
+      <div class="nz-header-actions">
+        <button id="sync" class="nz-button nz-button-secondary nz-sync-status" title="Synchroniser maintenant">Local</button>
+        <button id="search-toggle" class="nz-button nz-button-secondary nz-icon-button" aria-label="Rechercher des notes" aria-expanded="false">{{ icon('search') }}</button>
+        <button id="settings-open" class="nz-button nz-button-secondary nz-icon-button" aria-label="Paramètres">{{ icon('settings') }}</button>
+        <button id="account" class="nz-button nz-button-secondary nz-avatar" aria-label="Compte Google">{{ icon('user') }}</button>
+      </div>
+    </header>
+    <div id="search-panel" class="nz-form-panel" hidden><label for="search">Rechercher dans les notes</label><input id="search" type="search" placeholder="Un mot, un langage, une priorité…"></div>
+    <div id="message" role="status" aria-live="polite" class="nz-notice" hidden></div>
+    <div id="update-banner" class="nz-alert nz-alert-info" hidden>Une mise à jour est prête. <button id="update" class="nz-button nz-button-secondary">Mettre à jour</button></div>
+    <main id="notes-list" aria-label="Carnet quotidien"></main>
+    <form id="composer" class="nz-composer nz-form-panel">
+      <label class="nz-visually-hidden" for="draft">Écrire une note</label>
+      <textarea id="draft" rows="2" placeholder="Écrire une note…" maxlength="1000000" required></textarea>
+      <div class="nz-composer-tools">
+        <div class="nz-control-row">
+          <label class="nz-visually-hidden" for="type">Type de note</label><select id="type"><option value="text">Texte</option><option value="code">Code</option><option value="task">Tâche</option></select>
+          <label class="nz-visually-hidden" for="language">Langage</label><select id="language" hidden></select>
+          <label class="nz-visually-hidden" for="importance">Priorité</label><select id="importance"><option value="normal">Normale</option><option value="info">Information</option><option value="important">Prioritaire</option><option value="critical">Critique</option></select>
+        </div>
+        <button id="submit-note" class="nz-button nz-button-primary nz-icon-button" aria-label="Ajouter la note">{{ icon('plus') }}</button>
+      </div>
+      <div id="ai-progress" hidden><span>Demande IA en cours…</span> <button id="ai-cancel" type="button" class="nz-button nz-button-secondary">Annuler</button></div>
+    </form>
+    <footer class="nz-app-footer"><span id="count">Votre carnet quotidien</span><span>Entrée pour ajouter · Maj + Entrée pour une ligne</span></footer>
+  </div>
+
+  <dialog id="settings" class="nz-dialog" aria-labelledby="settings-title">
+    <div class="nz-dialog-header"><h2 id="settings-title">Paramètres</h2><button class="nz-button nz-button-secondary nz-icon-button" data-close="settings" aria-label="Fermer">{{ icon('x') }}</button></div>
+    <section><h3>Votre carnet</h3><p id="account-label">Notes locales sur cet appareil.</p>
+      <div class="nz-control-row"><button id="login" class="nz-button nz-button-primary">Connexion Google</button><button id="drive" class="nz-button nz-button-secondary" hidden>Autoriser Drive</button><button id="logout" class="nz-button nz-button-secondary" hidden>Déconnexion</button></div>
+      <button id="local-account" class="nz-button nz-button-secondary" hidden>Ouvrir le carnet local anonyme</button>
+      <button id="attach-local" class="nz-button nz-button-secondary" hidden>Copier les notes locales vers ce compte</button>
+      <p class="nz-help">Google est facultatif. Vos notes sont enregistrées automatiquement sur cet appareil.</p>
+    </section>
+    <section><h3>Apparence et installation</h3><div class="nz-control-row"><button id="theme" class="nz-button nz-button-secondary">Changer de thème</button><button id="install" class="nz-button nz-button-secondary">Installer Note</button></div>
+      <p id="install-help" class="nz-help" hidden>Chrome / Edge : menu du navigateur, « Installer l’application ». Sur iPhone / iPad : Safari, Partager, puis « Sur l’écran d’accueil ».</p>
+      <p id="offline-ready" class="nz-help" role="status">Cache hors ligne en préparation.</p>
+    </section>
+    <section><h3>Sauvegardes</h3><div class="nz-control-row"><button id="import" class="nz-button nz-button-secondary">Importer JSON</button><button id="export" class="nz-button nz-button-secondary">Exporter JSON</button><button id="export-v2" class="nz-button nz-button-secondary">Exporter pour Note v2</button></div>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <p class="nz-help">L’import ajoute les notes. Les versions divergentes sont conservées. Gardez une copie JSON en dehors du navigateur.</p>
+    </section>
+    <section><h3>IA facultative</h3><p class="nz-help">Seul le texte envoyé avec /corrige ou /traduit:langue est transmis au fournisseur choisi. La clé reste en mémoire.</p>
+      <form id="ai-settings" class="nz-form-panel">
+        <label for="ai-url">URL de l’API</label><input id="ai-url" type="url" autocomplete="off" required>
+        <label for="ai-model">Modèle</label><input id="ai-model" autocomplete="off" required>
+        <label for="ai-key">Clé API — cette session uniquement</label><input id="ai-key" type="password" autocomplete="off">
+        <label for="ai-format">Format de réponse</label><select id="ai-format"><option value="strict">Schéma JSON strict</option><option value="json">JSON</option></select>
+        <button class="nz-button nz-button-primary">Enregistrer les paramètres IA</button>
+      </form>
+    </section>
+    <p id="settings-message" role="status"></p>
+  </dialog>
+
+  <dialog id="editor" class="nz-dialog" aria-labelledby="editor-title">
+    <h2 id="editor-title">Modifier la note</h2>
+    <form id="edit-form" class="nz-form-panel">
+      <label for="edit-content">Contenu</label><textarea id="edit-content" rows="7" required maxlength="1000000"></textarea>
+      <label for="edit-type">Type</label><select id="edit-type"><option value="text">Texte</option><option value="code">Code</option><option value="task">Tâche</option></select>
+      <label for="edit-language">Langage</label><select id="edit-language"></select>
+      <label for="edit-importance">Priorité</label><select id="edit-importance"><option value="normal">Normale</option><option value="info">Information</option><option value="important">Prioritaire</option><option value="critical">Critique</option></select>
+      <p id="edit-error" role="alert"></p><div class="nz-dialog-actions"><button type="button" class="nz-button nz-button-secondary" data-close="editor">Annuler</button><button class="nz-button nz-button-primary">Enregistrer</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm" class="nz-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Confirmation</h2><p id="confirm-text"></p><form method="dialog" class="nz-dialog-actions"><button value="cancel" class="nz-button nz-button-secondary">Annuler</button><button value="confirm" class="nz-button nz-button-primary">Confirmer</button></form></dialog>
+  <noscript>Activez JavaScript pour ouvrir votre carnet local.</noscript>
+</body>
+</html>
+

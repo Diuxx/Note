@@ -1,52 +1,188 @@
 # Usage Guide
 
-## Requirements and Setup
+## Setup
 
-Install Node.js and npm. The initial Neutralino setup requires internet access to obtain the desktop binaries and client library.
+Use Node.js 22.13+ and npm. Installation requires access to npm and GitHub.
+Nicolabz Design System is pinned to commit
+`3a27a6a1060f934d876184d62853893f6f8b82e2` in package.json and the lockfile.
 
-```bash
-npm install
-npm run setup
-npm start
-```
-
-`npm start` launches the application through Neutralino. A browser preview is also available, but native window controls and some file operations are desktop-only.
-
-## Using the Notebook
-
-- Type a note and press **Enter** to add it. Use **Shift + Enter** for a line break.
-- Choose text, code, or task from the draft's context menu. Code notes can also be assigned a language.
-- Start a draft with `/task` or `/tache` to switch it to a task. Completed tasks can be checked or unchecked.
-- Double-click a note to edit it. Use its context menu to change its priority or type, copy it, or delete it.
-- Use the notebook menu to open, save, or save as a JSON notebook.
-- **Ctrl/Cmd + S** saves; **Ctrl/Cmd + Shift + S** saves as; **Ctrl/Cmd + O** opens a notebook.
-
-Changes are not saved automatically. The application marks unsaved changes and asks for confirmation before discarding them.
-
-## Notebook Files
-
-Notebooks are JSON files. The application imports versions 1 and 2 and writes version 2. Version 1 notebooks are upgraded to version 2 when next saved. Tasks in version 2 include a boolean `completed` field.
-
-## Optional AI Features
-
-Open **Settings** from the notebook menu and configure an OpenAI Chat Completions-compatible endpoint and model. The endpoint must use HTTPS, except that HTTP is allowed for localhost. The provider must allow requests from the application through CORS. Choose strict JSON schema or JSON mode according to provider support.
-
-The API key is held in memory only for the current session; the endpoint, model, and response format are stored locally. Only the text submitted for correction or translation is sent to the configured provider. AI features require network access.
-
-Enter a command at the start of a new text note:
-
-| Action | French command | English command |
-| --- | --- | --- |
-| Correct text | `/corrige your text` | `/correct your text` |
-| Translate text | `/traduit:language your text` | `/translate:language your text` |
-
-Correction output includes the corrected text and a list of changes. Translation creates a note containing the translated text only. Each request is limited to 2,000 input characters and 768 output tokens, can be cancelled, and times out after 30 seconds. On failure, the draft is preserved.
-
-## Development
-
-```bash
+```sh
+npm ci
+npm run dev
 npm test
 npm run build
 ```
 
-The tests use simulated API responses. Validate native builds on each target operating system; browser preview does not provide native window controls or resizing.
+Development runs at `http://localhost:8082`. The static build is in `dist/web/`,
+separate from existing Neutralino releases. Serve this directory at the origin
+root, not a subdirectory. Production requires HTTPS for PWA and clipboard APIs.
+
+## Daily Notes
+
+- Enter adds a note; Shift+Enter inserts a line break. IME composition does not submit.
+- Choose Text, Code (with language), or Task, and a priority.
+- `/task` and `/tache` create tasks; toggle their checkboxes to complete them.
+- Visible Copy and Actions controls work without a context menu. Actions opens
+  editing and deletion. Editing also changes type, language, and priority.
+- Search filters content, language, and priority. Ctrl/Cmd+K opens search.
+- Ctrl/Cmd+S exports a backup; Ctrl/Cmd+O opens the import picker.
+- Settings contains themes, installation, backups, Google, and optional AI.
+- Notes save after every change in IndexedDB. Input clears only after a successful
+  save. Failed saves preserve the draft and display an error.
+
+## Migration and Backups
+
+Save each desktop notebook before migration. In Settings, import its v1 or v2
+JSON file. Imports are additive and never modify the source file. IDs, dates,
+types, priorities, languages, content, and task states are retained. Divergent
+notes with the same ID are kept as separate variants. The original source text
+is saved in an IndexedDB backup transaction with the imported notes. Invalid
+files are rejected in full. Limits: 20 MiB per import, 100,000 notes per document,
+and 1,000,000 characters per note.
+
+Normal exports use v3, retaining revision IDs, conflict references, and deletion
+tombstones. Export for Note v2 produces a legacy-compatible copy of visible
+notes without synchronization metadata. Neither includes AI settings, API keys,
+account details, or session credentials. Keep regular JSON backups outside the
+browser: clearing site data, private browsing, storage pressure, or changing the
+origin can remove or hide local data.
+
+The original desktop app remains available with `npm run setup`, `npm start`,
+and `npm run build:desktop`. These commands are not needed for the PWA.
+
+## Google Identity Configuration
+
+The default public API URL is `https://auth.nicolabz.dev`. Override the public
+build-time variable for local Identity:
+
+```powershell
+$env:NOTE_IDENTITY_URL = 'http://localhost:3000'
+npm run dev
+```
+
+```sh
+NOTE_IDENTITY_URL=http://localhost:3000 npm run dev
+```
+
+Add an application entry to the existing Identity `CLIENT_APPS_JSON`, retaining
+all other application entries:
+
+```json
+{
+  "id": "note",
+  "origins": ["https://note.nicolabz.dev", "http://localhost:8082"],
+  "requiresDrive": false,
+  "multiple": true
+}
+```
+
+Use a separate local configuration for localhost if production requires HTTPS
+origins. Production Note and Identity must share the same site for SameSite=Lax
+cookies. Use localhost consistently in development. Restart Identity after
+configuration changes. No Identity repository or OAuth secret is changed here.
+
+Login uses `/auth/google/start?app=note&return_to=...`; Drive authorization uses
+`/auth/drive/start` separately. The app reads `/api/session` and posts to
+`/api/logout`. Requests include session cookies, never Google tokens.
+Authentication is optional. Login does not attach anonymous notes: Settings
+provides a confirmed copy to the account, retaining the anonymous notebook.
+Offline startup opens the last account's local partition. This is not encryption
+or protection against another person using the same browser profile.
+
+## Synchronization and Conflicts
+
+The client uses `/api/sync/note/files` and `/api/sync/note/files/:name` with UTC
+creation-month partitions such as `notes-2026-12.json`. Display dates use local
+time. GET returns the server version; PUT sends
+`{"version":N,"data":{"version":3,"notes":[...]}}`. New files use version 0.
+
+Sync runs at startup, 1.5 seconds after edits, on reconnect and foreground, and
+through the header button. Typing does not wait for the network. The last
+acknowledged content is a three-way merge base. Concurrent changes retain
+recovery copies marked "Version conservée". Inspect these and delete unwanted
+variants explicitly. Timestamps alone never resolve conflicts. Deletions use
+retained tombstones; no Drive files are deleted. HTTP 409 causes a re-read and
+up to three attempts. Failed or ambiguous uploads retain local work.
+
+Identity limits requests to 1 MiB. The frontend refuses payloads over 1,000,000
+UTF-8 bytes before uploading. An oversized month remains local with an explicit
+error; automatic subdivision is not implemented. Export a backup and reduce
+unusually large note content before retrying. Accumulated tombstones and
+conflict variants also count toward this limit.
+
+The client verifies the account before remote operations, partitions local state
+by stable Identity user ID, and checks again before acknowledging uploads.
+Identity has no server-enforced expected-account parameter: an external cookie
+change between the check and PUT cannot be atomically prevented by this client.
+Avoid switching Google accounts in another application during a sync. Closing
+that race requires a future server contract change, outside this repository.
+Identity's single-writer deployment constraints still apply.
+
+## Optional AI
+
+Configure an OpenAI Chat Completions-compatible URL, model, and JSON mode in
+Settings. HTTPS is required except for localhost. The provider must allow the
+browser origin through CORS. Only public preferences persist. The API key stays
+in memory and must be entered again after reload.
+
+| Action | French | English |
+| --- | --- | --- |
+| Correction | `/corrige text` | `/correct text` |
+| Translation | `/traduit:anglais text` | `/translate:en text` |
+
+Only explicitly submitted text is sent. Requests can be cancelled, time out
+after 30 seconds, and are limited to 2,000 input characters and 768 output tokens.
+Invalid or failed responses preserve the draft. Correction includes the changes;
+translation produces only the translated text.
+
+## PWA and Offline Use
+
+Visit once online and let the static cache installation complete. Install from
+the browser menu or Settings when the native prompt is available. On iOS, use
+Safari's Share menu, then Add to Home Screen. Icons include 192px, 512px,
+maskable, and Apple touch sizes.
+
+The worker caches only build-listed same-origin static resources. It never
+caches Identity, OAuth, AI, or remote personal-data responses. IndexedDB stores
+local notes separately. No Background Sync API is required. A new build waits
+for the update button; drafts block intentional reload. The worker is disabled
+in local development unless the URL includes `?pwa=1`.
+
+## Nginx and HTTPS Deployment
+
+The script targets Linux with Node.js, npm, Git, rsync, Nginx, Certbot, and sudo.
+Point DNS to the host and open ports 80/443. Review `ops/nginx.conf` for your
+site directory and domain.
+
+```sh
+bash ops/deploy.sh
+sudo cp ops/nginx.conf /etc/nginx/sites-available/note
+sudo ln -s /etc/nginx/sites-available/note /etc/nginx/sites-enabled/note
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot --nginx -d note.nicolabz.dev --redirect
+sudo certbot renew --dry-run
+```
+
+These are first-install instructions: preserve an existing HTTPS Nginx config
+instead of copying over it. Certbot adds HTTPS and renewal. Subsequent releases
+need only `bash ops/deploy.sh`. Tests and build precede an atomic switch of
+`/var/www/note/current` to a new release. Previous releases remain for rollback.
+Repoint the symlink atomically to a verified previous release for rollback.
+The script does not configure Identity, clear browser data, or clean releases.
+Deployment and Linux/Nginx execution have not been performed in this workspace.
+
+## Verification and Known Limits
+
+`npm test` covers legacy migration, validation, escaped code rendering, AI
+contracts, IndexedDB transactions and account isolation, stale editor writes,
+three-way merges, tombstones, retries, lost upload responses, and edits during
+upload. Fake IndexedDB tests do not replace device testing.
+
+The local browser has been checked for note creation, persistence after reload,
+task commands/toggling, editing and priority changes, plus launch and note creation
+with the local server stopped after PWA installation. Before production, verify live Google/Drive with the
+registered application and test Chrome/Edge Windows, Chrome Android, and Safari
+iOS: install, relaunch offline, edit tasks, import/export, reconnect, switch
+accounts, and update with a draft. Real-device and live Google checks are not
+claimed as completed by the automated suite.

@@ -1,26 +1,34 @@
-# Development Summary
+# Architecture Summary
 
-## Overview
+Note is an Eleventy static PWA with native JavaScript modules, optional Nicolabz
+Identity/Drive synchronization, and IndexedDB local persistence.
 
-Daily Notes is a local-first notebook built with a static HTML/CSS/JavaScript frontend and Neutralinojs for desktop capabilities.
+```text
+src/index.njk + Nicolabz Design System -> Eleventy -> dist/web -> Nginx
+ui/app.js -> core/store.js -> core/storage.js -> IndexedDB
+          -> services/sync.js -> services/identity.js -> Identity -> Google Drive
+          -> resources/js/ai-correction.js -> user-selected AI provider
+```
 
-## Main Components
+- `resources/js/notes.js`, `highlight.js`, and `ai-correction.js` are shared
+  validated legacy modules. The original Neutralino UI stays in `resources/`.
+- `src/core/notebook.js` migrates JSON v1/v2, validates v3 sync records, partitions
+  by UTC creation month, and merges using acknowledged content, not timestamps.
+- `src/core/storage.js` stores account-partitioned notebooks and original imports
+  atomically. `store.js` rejects stale editor writes. Deletions are tombstones.
+- `src/services/` uses Identity cookies and version-checked monthly JSON writes.
+  Concurrent variants receive stable recovery IDs; failed uploads remain local.
+  IndexedDB serializes tab writes; Web Locks serialize sync where available.
+- `src/ui/` renders text safely, uses the shared escaped code highlighter, and
+  handles account transitions, drafts, controls, and optional AI requests.
+- `src/sw.js` caches an explicit build-generated same-origin static list.
+  Updates wait for a user action; authenticated API responses are never cached.
+- Design System dependency is pinned by Git commit. New UI classes use `nz-`.
+  API keys remain in memory; no AI preferences or keys enter Drive documents.
+- `npm test` uses Node tests and fake-indexeddb. `npm run build` outputs
+  `dist/web`; `npm run dev` serves port 8082. Legacy `npm start`, `setup`, and
+  `build:desktop` remain available during migration.
 
-- `resources/index.html` is the application entry point.
-- `resources/js/app.js` coordinates the UI, note editing, menus, settings, and window behavior.
-- `resources/js/notes.js` creates, groups, serializes, and validates notes and notebooks.
-- `resources/js/file-storage.js` wraps native Neutralino file dialogs and browser file APIs.
-- `resources/js/ai-correction.js` builds and validates optional OpenAI-compatible correction and translation requests.
-- `resources/css/app.css` contains the interface and window styling.
-- `tests/` contains Node.js tests for notebook and AI behavior.
-
-## Important Data Rules
-
-- Exports use notebook format version 2; version 1 notebooks remain importable.
-- Tasks require a boolean `completed` value and are supported in version 2.
-- AI configuration persists the endpoint, model, and response format only. The API key remains in memory for the session.
-- AI features send the requested text to the configured provider and require network access.
-
-## Commands
-
-See `package.json`: `npm run setup`, `npm start`, `npm test`, and `npm run build`.
+`docs/PROJECT.md` is the protected pre-migration reference and has deliberately
+not been rewritten. The user explicitly requested the Eleventy architecture.
+See USAGE for deployment requirements and outstanding real-device validation.
